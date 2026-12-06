@@ -198,12 +198,17 @@
             // so the in-page row would just duplicate it. Standalone, it is the
             // only way to switch, so it stays.
             nav.hidden = framed;
-            if (framed) {
-                parent.postMessage({ type: 'work-entries', entries: meta.entries }, '*');
-            }
 
-            const first = nav.querySelector('button');
-            if (first) showEntry(meta.entries[0].file, first);
+            // Start at the entry named in the address (#roleplay.html), as
+            // set by the sidebar's Others links; otherwise the first one.
+            const i = entryIndexFromHash();
+            if (framed) {
+                parent.postMessage({
+                    type: 'work-entries', entries: meta.entries, current: meta.entries[i]?.file
+                }, '*');
+            }
+            const button = nav.querySelectorAll('button')[i];
+            if (button) showEntry(meta.entries[i].file, button);
             return true;
         }
 
@@ -229,6 +234,17 @@
         } else {
             document.getElementById('gate').hidden = false;
         }
+
+        function entryIndexFromHash() {
+            const file = decodeURIComponent(location.hash.slice(1));
+            return Math.max(0, meta.entries.findIndex((e) => e.file === file));
+        }
+
+        addEventListener('hashchange', () => {
+            if (!key) return;
+            const i = entryIndexFromHash();
+            showEntry(meta.entries[i].file, document.querySelectorAll('#workIndex button')[i]);
+        });
 
         // The sidebar links ask for an entry; the key stays in this frame.
         addEventListener('message', (ev) => {

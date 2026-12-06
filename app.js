@@ -239,23 +239,38 @@ function setupParentFrameSizing() {
 
     window.addEventListener('resize', resizeFromFrameDocument);
 
-    // Projects unlocked inside pages/work.html are listed in the Work tab. The
-    // key never leaves that frame — these links only ask it to swap entry, so
-    // navigating the frame anywhere else drops them and re-locks the section.
+    // The Others tab lists the work entries. Their titles come from the
+    // unencrypted pages/work/meta.json, so opening the tab only shows the
+    // list and leaves the current page alone. Clicking an entry loads
+    // pages/work.html at that entry; once that page has unlocked, further
+    // clicks just ask it to swap entry (the key never leaves that frame).
     const workLinks = document.getElementById('workLinks');
+    let workUnlocked = false;
 
-    function clearWorkEntries() {
+    function markCurrentWorkEntry(file) {
         if (!workLinks) {
             return;
         }
-        workLinks.querySelectorAll('[data-work-entry]').forEach((el) => el.remove());
+        for (const link of workLinks.querySelectorAll('[data-work-entry] a')) {
+            link.setAttribute('aria-current', String(link.dataset.file === file));
+        }
+    }
+
+    function navigateFrame(src) {
+        isFrameNavigating = true;
+        workUnlocked = false;
+        markCurrentWorkEntry(null);
+        clearFrameMeasurements();
+        disconnectFrameObservers();
+        frame.style.height = '0px';
+        frame.src = src;
     }
 
     function showWorkEntries(entries) {
         if (!workLinks || !Array.isArray(entries)) {
             return;
         }
-        clearWorkEntries();
+        workLinks.querySelectorAll('[data-work-entry]').forEach((el) => el.remove());
 
         for (const entry of entries) {
             if (!entry || typeof entry.file !== 'string' || typeof entry.title !== 'string') {
@@ -268,54 +283,63 @@ function setupParentFrameSizing() {
             const link = document.createElement('a');
             link.className = 'linkPage';
             link.href = '#';
+            link.dataset.file = entry.file;
             link.textContent = entry.title;
             link.addEventListener('click', (event) => {
                 event.preventDefault();
-                for (const other of workLinks.querySelectorAll('[data-work-entry] a')) {
-                    other.setAttribute('aria-current', String(other === link));
+                if (workUnlocked) {
+                    markCurrentWorkEntry(entry.file);
+                    frame.contentWindow.postMessage({ type: 'work-show', file: entry.file }, '*');
+                } else {
+                    navigateFrame(`pages/work.html#${encodeURIComponent(entry.file)}`);
+                    markCurrentWorkEntry(entry.file);
                 }
-                frame.contentWindow.postMessage({ type: 'work-show', file: entry.file }, '*');
             });
 
             row.append(link);
             workLinks.append(row);
         }
+    }
 
-        const first = workLinks.querySelector('[data-work-entry] a');
-        if (first) {
-            first.setAttribute('aria-current', 'true');
+    let workEntriesRequest = null;
+
+    function loadWorkEntries() {
+        if (!workEntriesRequest) {
+            workEntriesRequest = fetch('pages/work/meta.json', { cache: 'no-store' })
+                .then((res) => {
+                    if (!res.ok) {
+                        throw new Error(`pages/work/meta.json: HTTP ${res.status}`);
+                    }
+                    return res.json();
+                })
+                .then((meta) => {
+                    // The unlocked work page may have filled the list already.
+                    if (!workLinks.querySelector('[data-work-entry]')) {
+                        showWorkEntries(meta.entries);
+                    }
+                })
+                .catch((error) => {
+                    workEntriesRequest = null;
+                    console.error(error);
+                });
         }
-        workLinks.closest('details')?.setAttribute('open', '');
+        return workEntriesRequest;
     }
 
     document.querySelectorAll('a[target="myFrame"]').forEach((link) => {
         link.addEventListener('click', (event) => {
             event.preventDefault();
-            isFrameNavigating = true;
-            clearWorkEntries();
-            clearFrameMeasurements();
-            disconnectFrameObservers();
-            frame.style.height = '0px';
-            frame.src = link.href;
+            navigateFrame(link.href);
         });
     });
 
-    // Expanding "Others" loads the Work gate straight into the frame — no
-    // separate "Work" link to click first.
     const othersDetails = document.getElementById('othersDetails');
 
     if (othersDetails) {
         othersDetails.addEventListener('toggle', () => {
-            if (!othersDetails.open || frame.src.endsWith('/pages/work.html')) {
-                return;
+            if (othersDetails.open) {
+                loadWorkEntries();
             }
-
-            isFrameNavigating = true;
-            clearWorkEntries();
-            clearFrameMeasurements();
-            disconnectFrameObservers();
-            frame.style.height = '0px';
-            frame.src = 'pages/work.html';
         });
     }
 
@@ -337,7 +361,12 @@ function setupParentFrameSizing() {
         }
 
         if (event.data && event.data.type === 'work-entries') {
-            showWorkEntries(event.data.entries);
+            workUnlocked = true;
+            if (workLinks && !workLinks.querySelector('[data-work-entry]')) {
+                showWorkEntries(event.data.entries);
+            }
+            markCurrentWorkEntry(event.data.current);
+            othersDetails?.setAttribute('open', '');
         }
     });
 
