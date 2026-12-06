@@ -31,7 +31,10 @@
     </style>
 </head>
 <body>
-    <form id="gate">
+    <!-- Starts hidden: shown only when there is no auto-unlock, so visitors
+         never see it flash, and the password field is never filled and
+         submitted (which is what made browsers offer to save it). -->
+    <form id="gate" hidden>
         <p>This section is private.</p>
         <input id="pass" type="password" autocomplete="current-password"
                placeholder="password" aria-label="password" required>
@@ -145,8 +148,9 @@
             window.notifyFrameResize?.();
         }
 
-        document.getElementById('gate').addEventListener('submit', async (ev) => {
-            ev.preventDefault();
+        // Returns true once the content is showing. The form calls this with
+        // what was typed; auto-unlock calls it directly, never touching the form.
+        async function unlock(password) {
             const input = document.getElementById('pass');
             note.textContent = 'Checking…';
             // Loading the sealed data and checking the password fail for very
@@ -163,12 +167,12 @@
                 note.textContent = location.protocol === 'file:'
                     ? 'Open this over a web server, not as a local file.'
                     : 'Sealed content missing — run tools/encrypt.mjs, then push pages/work/.';
-                return;
+                return false;
             }
 
             try {
                 key = await deriveKey(
-                    input.value, b64ToBytes(meta.kdf.salt), meta.kdf.iterations || ITER_FALLBACK);
+                    password, b64ToBytes(meta.kdf.salt), meta.kdf.iterations || ITER_FALLBACK);
                 // Verify against a known plaintext before rendering anything.
                 const probe = new TextDecoder().decode(await open(b64ToBytes(meta.check)));
                 if (probe !== 'unlocked') throw new Error('check value mismatch');
@@ -176,10 +180,11 @@
                 key = null;
                 note.textContent = 'Wrong password.';
                 input.select();
-                return;
+                return false;
             }
 
             input.value = '';
+            note.textContent = '';
             document.getElementById('gate').hidden = true;
             const nav = document.getElementById('workIndex');
             nav.replaceChildren(...meta.entries.map((entry) => {
@@ -199,11 +204,17 @@
 
             const first = nav.querySelector('button');
             if (first) showEntry(meta.entries[0].file, first);
+            return true;
+        }
+
+        document.getElementById('gate').addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            unlock(document.getElementById('pass').value);
         });
 
         // TEMPORARY: fill this in to skip the password prompt for every
-        // visitor. The ciphertext is unchanged — this just submits the gate
-        // form for them. Delete this block (and the password) to re-lock.
+        // visitor. The ciphertext is unchanged — this just unlocks it for
+        // them. Set it to '' (or delete the password) to re-lock.
         //
         // Base64 only keeps the password from showing up as a readable
         // string in view-source — anyone who opens devtools can still get
@@ -211,8 +222,12 @@
         // Compute the value by running btoa('the password') in a console.
         const AUTO_UNLOCK_PASSWORD_B64 = 'b3BlbnNlc2FtZQ==';
         if (AUTO_UNLOCK_PASSWORD_B64) {
-            document.getElementById('pass').value = atob(AUTO_UNLOCK_PASSWORD_B64);
-            document.getElementById('gate').requestSubmit();
+            // Only fall back to the form if the auto-unlock fails.
+            unlock(atob(AUTO_UNLOCK_PASSWORD_B64)).then((ok) => {
+                if (!ok) document.getElementById('gate').hidden = false;
+            });
+        } else {
+            document.getElementById('gate').hidden = false;
         }
 
         // The sidebar links ask for an entry; the key stays in this frame.
