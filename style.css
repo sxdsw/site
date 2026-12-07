@@ -464,7 +464,7 @@ details[open] summary:after {
         margin-right: 21.875rem;
         margin-top: 0.625rem;
         margin-left: 0;
-        font-size: 15px;
+        font-size: 13px;
     }
 
     /* Child pages run their own 720px breakpoint against THIS box, not the
