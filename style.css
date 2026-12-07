@@ -85,6 +85,13 @@ details {
     width: 100%;
 }
 
+/* A plain block inside #statement (a flex row) so headings and
+   paragraphs stack, as they do inside a details element. */
+.statement-body {
+    display: block;
+    width: 100%;
+}
+
 summary {
     list-style: none;
     display: inline;
@@ -190,6 +197,7 @@ details[open] summary:after {
 }
 
 #clickable-link {
+    font-family: 'Encode Sans', sans-serif;
     text-decoration: underline;
     color: blue;
     font-weight: 500;
