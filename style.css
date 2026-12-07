@@ -349,6 +349,20 @@ details[open] summary:after {
 }
 
 @media (max-width: 899px) {
+    /* Put About / Art / Others above the page frame: index.html lists the
+       frame first, so reorder with flex instead of moving the markup. */
+    body:not(.iframe-page) {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    body:not(.iframe-page) > .preview-panel {
+        order: 1;
+        margin-top: 2rem;
+    }
+    body:not(.iframe-page) > script {
+        order: 2;
+    }
     .sidebar {
     display: flex;
     flex-direction: column;
